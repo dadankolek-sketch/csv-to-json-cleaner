@@ -1,120 +1,39 @@
-#!/usr/bin/env python3
-"""CSV-to-JSON cleaner.
-
-Reads one CSV file (the dialect described in the brief) and writes one JSON
-array: one object per data row, keys in header order, values as strings or null.
-Standard library only.
-"""
-
-import json
-import os
-import sys
-
-WS = " \t"
-
-
-def parse_rows(text):
-    """Split `text` into rows of field values (str or None); blank rows dropped.
-
-    A row ends at LF or CRLF outside quotes. A field is quoted (optional
-    spaces/tabs, '"', value with "" as an escaped quote, '"', optional
-    spaces/tabs) or unquoted (runs to the next comma or line break, trimmed of
-    spaces and tabs). An empty value is None.
-    """
-    n = len(text)
-    i = 0
-    rows = []
-    while i < n:
-        row = []
-        while True:
-            # skip the spaces and tabs that may precede a quoted field
-            j = i
-            while j < n and text[j] in WS:
-                j += 1
-            if j < n and text[j] == '"':
-                j += 1
-                buf = []
-                while j < n:
-                    c = text[j]
-                    if c == '"':
-                        if j + 1 < n and text[j + 1] == '"':
-                            buf.append('"')
-                            j += 2
-                            continue
-                        j += 1
-                        break
-                    buf.append(c)
-                    j += 1
-                value = "".join(buf)
-                # trailing spaces/tabs after the closing quote are not part of it
-                while j < n and text[j] in WS:
-                    j += 1
-                row.append(value if value != "" else None)
-                i = j
-            else:
-                start = j
-                while j < n:
-                    c = text[j]
-                    if c == "," or c == "\n" or c == "\r":
-                        break
-                    j += 1
-                value = text[start:j].strip(WS)
-                row.append(value if value != "" else None)
-                i = j
-            if i < n and text[i] == ",":
-                i += 1
-                continue
-            break
-        # consume the row's line break, if any
-        if i < n:
-            if text[i] == "\r":
-                i += 2 if (i + 1 < n and text[i + 1] == "\n") else 1
-            elif text[i] == "\n":
-                i += 1
-        rows.append(row)
-    return rows
-
-
-def build(text):
-    """Turn the CSV text into the list of row objects."""
-    rows = [r for r in parse_rows(text) if any(v is not None for v in r)]
-    if not rows:
-        return []
-    header = [(v or "").strip(WS) for v in rows[0]]
-    width = len(header)
-    out = []
-    for row in rows[1:]:
-        obj = {}
-        for k in range(width):
-            obj[header[k]] = row[k] if k < len(row) else None
-        out.append(obj)
-    return out
-
-
-def resolve_paths(argv):
-    """Two arguments, or the single .in file in MAKEFUN_INPUT_DIR."""
-    if len(argv) >= 2:
-        return argv[0], argv[1]
-    in_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    names = sorted(f for f in os.listdir(in_dir) if f.endswith(".in"))
-    if not names:
-        raise SystemExit("no .in file in %s" % in_dir)
-    src = os.path.join(in_dir, names[0])
-    dst = os.path.join(out_dir, os.path.splitext(names[0])[0] + ".out")
-    return src, dst
-
-
-def main(argv=None):
-    argv = sys.argv[1:] if argv is None else argv
-    src, dst = resolve_paths(argv)
-    with open(src, "rb") as fh:
-        text = fh.read().decode("utf-8")
-    payload = json.dumps(build(text), ensure_ascii=False, separators=(",", ":"))
-    with open(dst, "wb") as fh:
-        fh.write(payload.encode("utf-8"))
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+import json,os,sys
+W=' \t'
+def p(t):
+ n=len(t);i=0;R=[]
+ while i<n:
+  r=[]
+  while 1:
+   j=i
+   while j<n and t[j] in W:j+=1
+   if t[j:j+1]=='"':
+    j+=1;k=j
+    while k<n and(t[k]!='"'or t[k+1:k+2]=='"'):k+=1+(t[k]=='"')
+    v=t[j:k].replace('""','"');j=k+1
+    while j<n and t[j] in W:j+=1
+   else:
+    k=j
+    while j<n and t[j] not in ',\r\n':j+=1
+    v=t[k:j].strip(W)
+   r+=v or None,
+   i=j
+   if t[i:i+1]!=',':break
+   i+=1
+  i+=t[i:i+1]in'\r\n'and 1+(t[i:i+2]=='\r\n')
+  R+=r,
+ return R
+def main(a=None):
+ a=a or sys.argv[1:]
+ if len(a)>1:s,d=a[:2]
+ else:
+  x=os.environ.get('MAKEFUN_INPUT_DIR','/input')
+  y=os.environ.get('MAKEFUN_OUTPUT_DIR','/output')
+  f=min(f for f in os.listdir(x)if f[-3:]=='.in')
+  s=x+'/'+f;d=y+'/'+f[:-2]+'out'
+ R=[r for r in p(open(s,'rb').read().decode())if any(r)]
+ h=[(v or'').strip(W)for v in(R or[[]])[0]]
+ o=[dict(zip(h,r+[None]*len(h)))for r in R[1:]]
+ open(d,'wb').write(json.dumps(o,ensure_ascii=False,separators=(',',':')).encode())
+ return 0
+__name__=='__main__'and main()
